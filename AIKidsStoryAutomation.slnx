@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="AIKidsStoryAutomation.Core/AIKidsStoryAutomation.Core.csproj" Id="4ca67abd-6b5f-424c-b4f0-7f97aea1ac43" />
+  <Project Path="AIKidsStoryAutomation.Infrastructure/AIKidsStoryAutomation.Infrastructure.csproj" Id="60f4f1de-0852-4fba-b40b-0c69c4c6d497" />
+  <Project Path="AIKidsStoryAutomation.Web/AIKidsStoryAutomation.Web.csproj" />
+  <Project Path="AIKidsStoryAutomation.Worker/AIKidsStoryAutomation.Worker.csproj" Id="1ec0167c-74d8-4c6d-ac40-41fb3f967a2f" />
+</Solution>

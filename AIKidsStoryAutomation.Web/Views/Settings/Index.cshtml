@@ -1,0 +1,81 @@
+@{
+    ViewData["Title"] = "YouTube & Pipeline Settings";
+    var channel = ViewBag.ActiveChannel as YouTubeChannelConfig;
+}
+
+<h2 class="fw-bold mb-4"><i class="bi bi-gear-fill me-2"></i>YouTube Channel &amp; Pipeline Settings</h2>
+
+<div class="row g-4">
+    <!-- YouTube Connection Card -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-youtube text-danger me-2"></i>YouTube Channel Connection (OAuth 2.0)
+            </div>
+            <div class="card-body">
+                @if (channel != null)
+                {
+                    <div class="alert alert-success">
+                        <div class="fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Connected Channel: @channel.ChannelName</div>
+                        <div class="small">Channel ID: <code>@channel.ChannelId</code></div>
+                        <div class="small">Token Expires: @StoryUiHelper.FormatIst(channel.TokenExpiry)</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>No YouTube channel connected yet.
+                    </div>
+                }
+
+                <p class="small text-muted">
+                    Add this Redirect URI in Google Cloud Console &rarr; OAuth 2.0 Client ID:
+                    <br /><code>@ViewBag.YouTubeRedirectUri</code>
+                </p>
+
+                <a asp-action="ConnectYouTube" class="btn btn-danger @((bool)ViewBag.YouTubeConfigured ? "" : "disabled")">
+                    <i class="bi bi-google me-2"></i>@(channel != null ? "Reconnect YouTube Channel" : "Connect YouTube Channel")
+                </a>
+                @if (!(bool)ViewBag.YouTubeConfigured)
+                {
+                    <div class="text-danger small mt-2">Configure <code>YouTube:ClientId</code> &amp; <code>YouTube:ClientSecret</code> in <code>appsettings.json</code> first.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Active AI Stack Overview -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-cpu-fill text-primary me-2"></i>Active Free / Low-Cost AI Stack
+            </div>
+            <div class="list-group list-group-flush">
+                <div class="list-group-item d-flex justify-content-between">
+                    <span>Story &amp; Hindi Script (Gemini)</span>
+                    <span class="badge @((bool)ViewBag.GeminiConfigured ? "bg-success" : "bg-danger")">
+                        @ViewBag.GeminiModel (@((bool)ViewBag.GeminiConfigured ? "Key Set" : "Key Missing"))
+                    </span>
+                </div>
+                <div class="list-group-item d-flex justify-content-between">
+                    <span>Cartoon Visuals &amp; Animation</span>
+                    <span class="badge @((string)ViewBag.VisualProvider == "FalAi" && !(bool)ViewBag.FalConfigured ? "bg-danger" : "bg-primary")">
+                        @ViewBag.VisualProvider • @ViewBag.ArtStyle @((bool)ViewBag.EnableVideoAnimation ? "Animated Video" : "Static")
+                        @if ((string)ViewBag.VisualProvider == "FalAi")
+                        {
+                            @(((bool)ViewBag.FalConfigured ? " (Key Set)" : " (FalApiKey Missing)"))
+                        }
+                    </span>
+                </div>
+                <div class="list-group-item d-flex justify-content-between">
+                    <span>Hindi Voice (TTS)</span>
+                    <span class="badge bg-info text-dark">@ViewBag.TtsProvider (@ViewBag.TtsVoice)</span>
+                </div>
+                <div class="list-group-item d-flex justify-content-between">
+                    <span>Local Media Storage Root</span>
+                    <code>@ViewBag.MediaRoot</code>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

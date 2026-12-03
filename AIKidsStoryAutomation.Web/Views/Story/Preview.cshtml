@@ -1,0 +1,312 @@
+@model StoryPreviewDto
+@{
+    ViewData["Title"] = $"Preview Story #{Model.Story.StoryId}";
+    var story = Model.Story;
+    var (statusLabel, badgeClass) = StoryUiHelper.GetStatusBadge((int)story.Status);
+    var defaultScheduleIst = story.ScheduledPublishAt ?? StoryUiHelper.NowIst.AddHours(2);
+    bool isProcessing = story.Status is StoryStatus.Queued or StoryStatus.GeneratingStory or StoryStatus.GeneratingScript
+        or StoryStatus.GeneratingVisuals or StoryStatus.GeneratingVoice or StoryStatus.RenderingVideo
+        or StoryStatus.GeneratingThumbnail or StoryStatus.Rejected or StoryStatus.Approved or StoryStatus.UploadingToYouTube;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <a asp-controller="Dashboard" asp-action="Index" class="text-decoration-none small text-muted">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+        </a>
+        <h3 class="fw-bold mb-0 mt-1">
+            #@story.StoryId — @(string.IsNullOrWhiteSpace(story.TitleHindi) ? story.Topic : story.TitleHindi)
+            <span class="badge @badgeClass fs-6 ms-2">@statusLabel</span>
+            <span class="badge bg-light text-dark border fs-6">v@story.VersionNumber</span>
+        </h3>
+    </div>
+    <div class="d-flex gap-2">
+        @if (story.Status == StoryStatus.Failed)
+        {
+            if (!string.IsNullOrWhiteSpace(story.FinalVideoPath))
+            {
+                <form asp-action="RetryUpload" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@story.StoryId" />
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-cloud-upload-fill me-1"></i>Retry YouTube Upload Only
+                    </button>
+                </form>
+            }
+            <form asp-action="RetryFailed" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@story.StoryId" />
+                <input type="hidden" name="fromStep" value="1" />
+                <button type="submit" class="btn btn-outline-warning">
+                    <i class="bi bi-arrow-repeat me-1"></i>Retry Full Pipeline
+                </button>
+            </form>
+        }
+        @if (!string.IsNullOrWhiteSpace(story.YouTubeUrl))
+        {
+            <a href="@story.YouTubeUrl" target="_blank" class="btn btn-danger">
+                <i class="bi bi-youtube me-1"></i>View on YouTube
+            </a>
+        }
+    </div>
+</div>
+
+@if (isProcessing)
+{
+    <div class="alert alert-info d-flex align-items-center gap-3 shadow-sm">
+        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+        <div>
+            <strong>Pipeline Running:</strong> Current stage is <strong>@statusLabel</strong>. This page auto-refreshes every 8 seconds.
+        </div>
+    </div>
+}
+
+@if (story.Status == StoryStatus.Failed && !string.IsNullOrWhiteSpace(story.LastErrorMessage))
+{
+    <div class="alert alert-danger shadow-sm">
+        <div class="fw-bold"><i class="bi bi-bug-fill me-1"></i>Last Pipeline Error:</div>
+        <pre class="mb-0 mt-1 small" style="white-space: pre-wrap;">@story.LastErrorMessage</pre>
+    </div>
+}
+
+<div class="row g-4">
+    <!-- Left Column: Video Player, Thumbnail & Scenes -->
+    <div class="col-lg-8">
+        <!-- Video Preview Card -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-play-btn-fill text-primary me-2"></i>Preview Video</span>
+                @if (story.VideoDurationSeconds.HasValue)
+                {
+                    <span class="badge bg-secondary">Duration: @story.VideoDurationSeconds.Value.ToString("0.0")s</span>
+                }
+            </div>
+            <div class="card-body bg-dark text-center p-2">
+                @if (!string.IsNullOrWhiteSpace(story.FinalVideoPath))
+                {
+                    <video controls class="w-100 rounded" style="max-height: 480px;"
+                           poster="@(!string.IsNullOrWhiteSpace(story.ThumbnailPath) ? Url.Action("Thumbnail", "Story", new { id = story.StoryId }) : "")">
+                        <source src="@Url.Action("StreamVideo", "Story", new { id = story.StoryId })?v=@story.VersionNumber" type="video/mp4" />
+                        Your browser does not support HTML5 video playback.
+                    </video>
+                }
+                else
+                {
+                    <div class="py-5 text-white-50">
+                        <i class="bi bi-film fs-1 d-block mb-2"></i>
+                        Video is not rendered yet.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Thumbnail Preview -->
+        @if (!string.IsNullOrWhiteSpace(story.ThumbnailPath))
+        {
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-image-fill text-warning me-2"></i>Generated YouTube Thumbnail (1280x720)
+                </div>
+                <div class="card-body text-center">
+                    <img src="@Url.Action("Thumbnail", "Story", new { id = story.StoryId })?v=@story.VersionNumber"
+                         class="img-fluid rounded shadow-sm" style="max-height: 300px;" alt="Generated Thumbnail" />
+                </div>
+            </div>
+        }
+
+        <!-- Scene-by-Scene Breakdown -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-collection-play-fill text-info me-2"></i>Scenes Breakdown (@Model.Scenes.Count Scenes)
+            </div>
+            <div class="card-body">
+                @if (Model.Scenes.Count == 0)
+                {
+                    <p class="text-muted mb-0">Scenes will appear here once AI Story &amp; Hindi Script finishes.</p>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        @foreach (var scene in Model.Scenes)
+                        {
+                            <div class="col-md-6">
+                                <div class="border rounded p-2 h-100 bg-light">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="badge bg-dark">Scene @scene.SceneOrder</span>
+                                        <small class="text-muted">@(scene.DurationSeconds.HasValue ? $"{scene.DurationSeconds:0.0}s" : "Pending audio")</small>
+                                    </div>
+                                    @if (scene.IsVisualGenerated)
+                                    {
+                                        if (scene.VisualAssetPath != null && scene.VisualAssetPath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <video controls loop muted class="scene-thumb mb-2 shadow-sm"
+                                                   poster="@Url.Action("SceneImage", "Story", new { storyId = story.StoryId, sceneOrder = scene.SceneOrder })?v=@story.VersionNumber">
+                                                <source src="@Url.Action("SceneVideo", "Story", new { storyId = story.StoryId, sceneOrder = scene.SceneOrder })?v=@story.VersionNumber" type="video/mp4" />
+                                            </video>
+                                        }
+                                        else
+                                        {
+                                            <img src="@Url.Action("SceneImage", "Story", new { storyId = story.StoryId, sceneOrder = scene.SceneOrder })?v=@story.VersionNumber"
+                                                 class="scene-thumb mb-2 shadow-sm" alt="Scene @scene.SceneOrder" />
+                                        }
+                                    }
+                                    <p class="small fw-semibold mb-2">@scene.HindiNarration</p>
+                                    @if (scene.IsAudioGenerated)
+                                    {
+                                        <audio controls class="w-100 mb-2" style="height:32px;">
+                                            <source src="@Url.Action("SceneAudio", "Story", new { storyId = story.StoryId, sceneOrder = scene.SceneOrder })?v=@story.VersionNumber" type="audio/mpeg" />
+                                        </audio>
+                                    }
+                                    <details class="small text-muted">
+                                        <summary>3D Image Prompt</summary>
+                                        <div class="mt-1">@scene.VisualPromptEnglish</div>
+                                    </details>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Approve / Reject Actions + Logs -->
+    <div class="col-lg-4">
+        <!-- Approve & Schedule Publish Card -->
+        @if (story.Status == StoryStatus.ReadyForReview)
+        {
+            <div class="card border-success shadow-sm mb-4">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="bi bi-check-circle-fill me-2"></i>Approve &amp; Schedule YouTube Publish
+                </div>
+                <form asp-action="Approve" method="post" class="card-body">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="StoryId" value="@story.StoryId" />
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">YouTube Title *</label>
+                        <input type="text" name="YouTubeTitle" class="form-control form-control-sm" maxlength="100" required
+                               value="@(story.YouTubeTitle ?? story.TitleHindi ?? story.Topic)" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">YouTube Description</label>
+                        <textarea name="YouTubeDescription" rows="4" class="form-control form-control-sm">@story.YouTubeDescription</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Tags (comma separated)</label>
+                        <input type="text" name="YouTubeTags" class="form-control form-control-sm" value="@story.YouTubeTags" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Scheduled Publish Date &amp; Time (IST) *</label>
+                        <input type="datetime-local" name="ScheduledPublishAt" class="form-control form-control-sm" required
+                               value="@defaultScheduleIst.ToString("yyyy-MM-ddTHH:mm")" />
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="MadeForKids" value="true" id="chkKids" @(story.MadeForKids ? "checked" : "") />
+                        <label class="form-check-label small fw-semibold" for="chkKids">
+                            Yes, it's Made for Kids (COPPA required for kids channel)
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 fw-semibold">
+                        <i class="bi bi-cloud-upload-fill me-1"></i>Approve &amp; Upload to YouTube
+                    </button>
+                </form>
+            </div>
+
+            <!-- Reject & Regenerate Card -->
+            <div class="card border-danger shadow-sm mb-4">
+                <div class="card-header bg-danger text-white fw-bold">
+                    <i class="bi bi-x-circle-fill me-2"></i>Reject &amp; Regenerate
+                </div>
+                <form asp-action="Reject" method="post" class="card-body">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="StoryId" value="@story.StoryId" />
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Regenerate From Step</label>
+                        <select name="RegenerateFromStep" class="form-select form-select-sm">
+                            <option value="1">1. Full Story &amp; Script (From Start)</option>
+                            <option value="3">3. 3D Cartoon Visuals Only (+ Re-render)</option>
+                            <option value="4">4. Hindi Voice Only (+ Re-render)</option>
+                            <option value="5">5. FFmpeg Video Editing Only</option>
+                            <option value="6">6. Thumbnail Only</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Specific Scene (Optional — for Visuals/Voice)</label>
+                        <select name="SpecificSceneId" class="form-select form-select-sm">
+                            <option value="">All Scenes</option>
+                            @foreach (var scene in Model.Scenes)
+                            {
+                                <option value="@scene.SceneId">Scene @scene.SceneOrder only</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Rejection Feedback / Reason *</label>
+                        <textarea name="RejectionReason" rows="2" class="form-control form-control-sm" required
+                                  placeholder="e.g., Make dialogue funnier for 4-year-olds / Scene 3 cartoon looks blurry"></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-outline-danger w-100 fw-semibold">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reject &amp; Regenerate
+                    </button>
+                </form>
+            </div>
+        }
+
+        <!-- Pipeline Execution Logs -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-terminal me-2"></i>Pipeline Logs
+            </div>
+            <div class="list-group list-group-flush" style="max-height: 360px; overflow-y: auto;">
+                @foreach (var log in Model.Logs)
+                {
+                    var textClass = log.LogLevel == "Error" ? "text-danger" : (log.LogLevel == "Warning" ? "text-warning" : "text-dark");
+                    <div class="list-group-item py-2">
+                        <div class="d-flex justify-content-between small">
+                            <strong class="@textClass">@log.StepName</strong>
+                            <span class="text-muted">@log.CreatedAt.ToString("hh:mm:ss tt") IST</span>
+                        </div>
+                        <div class="small text-muted">@log.Message @(log.DurationMs.HasValue ? $"({log.DurationMs / 1000.0:0.1}s)" : "")</div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Review History -->
+        @if (Model.ReviewHistory.Count > 0)
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-clock-history me-2"></i>Review History
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var rev in Model.ReviewHistory)
+                    {
+                        <div class="list-group-item small">
+                            <span class="badge @(rev.Action == "Approved" ? "bg-success" : "bg-danger")">@rev.Action</span>
+                            <span class="fw-semibold ms-1">v@rev.VersionNumber</span>
+                            <span class="text-muted float-end">@StoryUiHelper.FormatIst(rev.ActionAt, "dd MMM, hh:mm tt")</span>
+                            @if (!string.IsNullOrWhiteSpace(rev.RejectionReason))
+                            {
+                                <div class="text-muted mt-1">@rev.RejectionReason</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (isProcessing)
+{
+    @section Scripts {
+        <script>
+            setTimeout(function () { window.location.reload(); }, 8000);
+        </script>
+    }
+}
